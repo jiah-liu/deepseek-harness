@@ -803,3 +803,40 @@ describe('resolveBase', () => {
     }
   })
 })
+
+describe('mintRpcId', () => {
+  it('correlates a unary call without requiring secure-context randomUUID', async () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues(bytes: Uint8Array) {
+        return bytes.fill(0)
+      },
+    })
+    try {
+      class Probe extends AbstractApiClient {
+        bodies: unknown[] = []
+        protected async doFetch(_input: URL, init?: RequestInit): Promise<Response> {
+          if (typeof init?.body !== 'string') throw new TypeError('expected a JSON string request body')
+          const body = JSON.parse(init.body) as { rpcId: string }
+          this.bodies.push(body)
+          return Response.json({
+            type: 'server-response',
+            rpcId: body.rpcId,
+            result: { ok: true, value: { items: [] } },
+          })
+        }
+      }
+      const probe = new Probe()
+      await expect(probe.sessions.list({})).resolves.toMatchObject({
+        result: { ok: true, value: { items: [] } },
+      })
+      expect(probe.bodies).toEqual([{
+        type: 'client-request',
+        rpcId: '00000000-0000-4000-8000-000000000000',
+        method: 'session.list',
+        payload: {},
+      }])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

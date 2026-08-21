@@ -103,6 +103,26 @@ describe('ConversationController', () => {
     await b.runtime.dispose()
   })
 
+  it('mints draft attachment ids without requiring secure-context randomUUID', async () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues(bytes: Uint8Array) {
+        return bytes.fill(0)
+      },
+    })
+    const b = await bench()
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:draft-insecure')
+    try {
+      const [attachment] = b.root.createDraftImages([
+        new File([new Uint8Array(4)], 'a.png', { type: 'image/png' }),
+      ])
+      expect(attachment?.id).toBe('00000000-0000-4000-8000-000000000000')
+    } finally {
+      created.mockRestore()
+      vi.unstubAllGlobals()
+      await b.runtime.dispose()
+    }
+  })
+
   it('validates every MIME type before allocating previews', async () => {
     const b = await bench()
     const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
